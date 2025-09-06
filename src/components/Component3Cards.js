@@ -413,8 +413,10 @@ export default function Component3Cards({
       enhancedPrompt = `high quality professional photography of ${description}, beautiful composition, excellent lighting, vibrant colors, 4k, photorealistic, detailed`;
     }
     
-    // Use Pollinations AI API with deterministic seed for initial generation
-    const seed = description.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
+    // Use Pollinations AI API with more unique seed generation
+    const timeComponent = Date.now().toString().slice(-4); // Last 4 digits of timestamp
+    const baseHash = description.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
+    const seed = baseHash + parseInt(timeComponent);
     const aiImageUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(enhancedPrompt)}?width=416&height=200&seed=${seed}&model=flux&enhance=true&nologo=true`;
     
     console.log('=== GENERATING AI IMAGE SYNC (NO WATERMARK) ===', {
@@ -618,7 +620,8 @@ export default function Component3Cards({
       if (festivalContent.image) {
         const routeKey = currentRouteKey || `${origin?.airport?.code || origin?.airport?.city || 'unknown'}-${destination?.airport?.code || destination?.airport?.city || 'unknown'}`;
         const pinned = selectedFestivalName || 'none';
-        const cacheKey = `festival-${routeKey}-${pinned}-${selectedFlightPhase}-${cardIndex}-${festivalContent.text}`;
+        const themeColorHash = themeColor.replace('#', '');
+        const cacheKey = `festival-${routeKey}-${pinned}-${themeColorHash}-${selectedFlightPhase}-${cardIndex}-${festivalContent.text.replace(/\s+/g, '-')}`;
         const cached = sessionStorage.getItem(cacheKey);
         if (cached) {
           backgroundImage = cached;
@@ -636,9 +639,7 @@ export default function Component3Cards({
         }
       }
       
-      if (backgroundImage) {
-        detectTextColorForImage(backgroundImage, cardIndex);
-      }
+      // Note: Removed detectTextColorForImage to prevent infinite re-render loop
       
       return {
         text: festivalContent.text,
@@ -752,27 +753,101 @@ export default function Component3Cards({
     }
   }, [selectedFlightPhase, preloadPhaseImages]);
 
-  // Helper function for default card content
+  // Helper function for default card content with images
   const getDefaultCardContent = (cardIndex) => {
-    // If a flight phase is selected, show phase-specific content
-    if (selectedFlightPhase) {
-      const phaseContent = getPhaseSpecificContent(cardIndex);
-      if (phaseContent) {
-        return phaseContent;
+    console.log('🔍 === GET DEFAULT CARD CONTENT CALLED ===', {
+      cardIndex,
+      selectedFlightPhase,
+      isModifyClicked,
+      currentRouteKey
+    });
+    
+    // Default content based on flight phase or fallback to takeoff
+    const currentPhase = selectedFlightPhase || 'takeoff';
+    
+    const phaseContent = {
+      'takeoff': [
+        { text: "Snacks in flight", imageKeyword: "snacks in flight" },
+        { text: "Drinks in flight", imageKeyword: "drinks in flight" },
+        { text: "Sit comfortably in flight", imageKeyword: "sit comfortably in flight" }
+      ],
+      'climb': [
+        { text: "Reading magazine in flight", imageKeyword: "reading magazine in flight" },
+        { text: "Listening to music in flight", imageKeyword: "listening to music in flight" },
+        { text: "Looking out window in flight", imageKeyword: "looking out window in flight" }
+      ],
+      'cruise': [
+        { text: "Watching movie in flight", imageKeyword: "watching movie in flight" },
+        { text: "Sleeping in flight", imageKeyword: "sleeping in flight" },
+        { text: "Working on laptop in flight", imageKeyword: "working on laptop in flight" }
+      ],
+      'descent': [
+        { text: "Preparing for landing in flight", imageKeyword: "preparing for landing in flight" },
+        { text: "Packing belongings in flight", imageKeyword: "packing belongings in flight" },
+        { text: "Checking seatbelt in flight", imageKeyword: "checking seatbelt in flight" }
+      ],
+      'landing': [
+        { text: "Storing tray table in flight", imageKeyword: "storing tray table in flight" },
+        { text: "Upright seat position in flight", imageKeyword: "upright seat position in flight" },
+        { text: "Preparing to disembark in flight", imageKeyword: "preparing to disembark in flight" }
+      ]
+    };
+    
+    const content = phaseContent[currentPhase][cardIndex] || phaseContent['takeoff'][cardIndex] || phaseContent['takeoff'][0];
+    console.log('📋 SELECTED CONTENT:', { currentPhase, cardIndex, content });
+    
+    // Generate image for default content with unique cache keys
+    let backgroundImage = null;
+    const themeColorHash = themeColor.replace('#', '');
+    const cacheKey = `${currentPhase}-${cardIndex}-${content.imageKeyword}-${themeColorHash}`;
+    
+    console.log('🖼️ GENERATING IMAGE:', { cacheKey, imageKeyword: content.imageKeyword, themeColor });
+    
+    // Check cache first
+    const cached = sessionStorage.getItem(cacheKey);
+    if (cached) {
+      backgroundImage = cached;
+      console.log('✅ USING CACHED DEFAULT IMAGE:', { cacheKey });
+    } else {
+      try {
+        // Generate fresh image with unique seed
+        backgroundImage = generateAIImageSync(content.imageKeyword);
+        sessionStorage.setItem(cacheKey, backgroundImage);
+        console.log('✅ GENERATED NEW DEFAULT IMAGE:', { 
+          cacheKey, 
+          backgroundImage, 
+          length: backgroundImage?.length,
+          preview: backgroundImage?.substring(0, 100) + '...'
+        });
+      } catch (e) {
+        console.warn('❌ DEFAULT IMAGE GENERATION FAILED, USING FALLBACK:', e);
+        backgroundImage = getUnsplashFallback(content.imageKeyword);
+        sessionStorage.setItem(cacheKey, backgroundImage);
+        console.log('🔄 USING UNSPLASH FALLBACK:', { 
+          cacheKey, 
+          backgroundImage,
+          preview: backgroundImage?.substring(0, 100) + '...'
+        });
       }
-      // Fallback to generic phase text if no specific content
-      const phaseText = `add experiences for ${selectedFlightPhase.charAt(0).toUpperCase() + selectedFlightPhase.slice(1)}`;
-      return { text: phaseText, bgColor: getLightThemeColor() };
     }
     
-    // Default content when no flight phase is selected
-    const defaultContent = [
-      { text: "croissants at 4€", bgColor: getLightThemeColor() },
-      { text: "autumn meal", bgColor: getLightThemeColor() },
-      { text: "add an autumn movie", bgColor: getLightThemeColor() }
-    ];
+    // Note: Removed detectTextColorForImage to prevent infinite re-render loop
+    // Text color detection will be handled elsewhere if needed
     
-    return defaultContent[cardIndex] || defaultContent[0];
+    const result = {
+      text: content.text,
+      backgroundImage: backgroundImage,
+      bgColor: getLightThemeColor()
+    };
+    
+    console.log('🎯 RETURNING DEFAULT CONTENT:', {
+      cardIndex,
+      text: result.text,
+      hasBackgroundImage: !!result.backgroundImage,
+      backgroundImagePreview: result.backgroundImage?.substring(0, 50) + '...'
+    });
+    
+    return result;
   };
 
 
@@ -818,41 +893,37 @@ export default function Component3Cards({
 
   // Helper function to render a single card with original styling
   const renderCard = (originalCardIndex, displayPosition) => {
-    // Pre-calculate card content to avoid infinite loops
+    console.log(`🎬 === RENDER CARD ${originalCardIndex} CALLED ===`);
+    
+    // Simplified card content generation with clear priority order
     const cardContent = (() => {
-      console.log('=== GENERATING CARD CONTENT ===', { 
+      console.log('🚀 === GENERATING CARD CONTENT ===', { 
         cardIndex: originalCardIndex, 
-        promoCardContents, 
-        hasContent: !!promoCardContents[originalCardIndex],
-        isUpdated: promoCardContents[originalCardIndex]?.updated,
-        isRemix: promoCardContents[originalCardIndex]?.remixCount > 0,
-        remixCount: promoCardContents[originalCardIndex]?.remixCount || 0,
         currentRouteKey,
         isModifyClicked,
-        themeColor,
-        isFestivalTheme: isFestivalActive
+        selectedFlightPhase,
+        isFestivalActive,
+        selectedFestivalName,
+        hasUserContent: !!(currentRouteKey && promoCardContents[currentRouteKey] && promoCardContents[currentRouteKey][originalCardIndex])
       });
       
-      // Check for route-specific saved content first (highest priority)
+      // PRIORITY 1: User saved content (highest priority)
       if (currentRouteKey && promoCardContents[currentRouteKey] && promoCardContents[currentRouteKey][originalCardIndex]) {
         const savedContent = promoCardContents[currentRouteKey][originalCardIndex];
-        console.log('=== FOUND ROUTE-SPECIFIC SAVED CONTENT ===', savedContent);
+        console.log('=== USING USER SAVED CONTENT ===', savedContent);
         
-        // For remix operations, return existing content and let useEffect handle image generation
+        // Handle remix operations
         if (savedContent.remixCount > 0) {
-          console.log('=== REMIX OPERATION DETECTED ===', { remixCount: savedContent.remixCount });
-          
           return {
             text: savedContent.text,
-            backgroundImage: savedContent.backgroundImage, // Keep existing image for now
+            backgroundImage: savedContent.backgroundImage,
             bgColor: getLightThemeColor()
           };
         }
         
-        // For regular saved content, use existing image or generate new one
+        // Generate image for user content if needed
         let backgroundImage = savedContent.backgroundImage;
         if (!backgroundImage && savedContent.image) {
-          // Check if we have a cached image for this user content
           const userCacheKey = `user-${currentRouteKey}-${originalCardIndex}-${savedContent.image}`;
           const cachedUserImage = sessionStorage.getItem(userCacheKey);
           
@@ -869,9 +940,7 @@ export default function Component3Cards({
           }
         }
         
-        if (backgroundImage) {
-          detectTextColorForImage(backgroundImage, originalCardIndex);
-        }
+        // Note: Removed detectTextColorForImage to prevent infinite re-render loop
         
         return {
           text: savedContent.text,
@@ -880,50 +949,55 @@ export default function Component3Cards({
         };
       }
       
-      // If no saved content, check for festival content (second priority)
-      // Gate on route modified flag so only the route where user saved shows festival content
-      if (selectedFlightPhase && isFestivalActive && isModifyClicked) {
-        console.log('=== FESTIVAL THEME ACTIVE, CHECKING FESTIVAL CONTENT ===', {
-          cardIndex: originalCardIndex,
-          themeColor,
-          selectedFlightPhase,
-          isFestivalTheme: isFestivalActive,
-          currentRouteKey,
-          isModifyClicked
-        });
-        
+      // PRIORITY 2: Festival content (only if festival content actually exists and is valid)
+      if (isModifyClicked && selectedFlightPhase && isFestivalActive) {
         const festivalContent = getPhaseSpecificContent(originalCardIndex);
-        console.log('=== FESTIVAL CONTENT FROM GET PHASE SPECIFIC ===', {
+        console.log('=== CHECKING FESTIVAL CONTENT ===', {
           cardIndex: originalCardIndex,
           festivalContent,
-          hasContent: !!festivalContent,
-          hasText: !!festivalContent?.text,
-          hasBackgroundImage: !!festivalContent?.backgroundImage,
-          text: festivalContent?.text
+          hasValidFestivalContent: !!(festivalContent && festivalContent.text && festivalContent.text !== "Add experience" && festivalContent.backgroundImage)
         });
         
-        if (festivalContent) {
-          console.log('=== USING FESTIVAL CONTENT ===', {
-            cardIndex: originalCardIndex,
-            festivalContent,
-            returningText: festivalContent.text,
-            returningBackgroundImage: festivalContent.backgroundImage
-          });
+        // Only use festival content if it has both valid text AND a background image
+        if (festivalContent && festivalContent.text && festivalContent.text !== "Add experience" && festivalContent.backgroundImage) {
+          console.log('=== USING FESTIVAL CONTENT ===', festivalContent);
           return festivalContent;
-        } else {
-          console.log('=== NO FESTIVAL CONTENT FOUND ===', {
-            cardIndex: originalCardIndex,
-            themeColor,
-            selectedFlightPhase
-          });
         }
+        
+        // If festival is supposed to be active but no valid content, fall through to default
+        console.log('=== FESTIVAL ACTIVE BUT NO VALID CONTENT, USING DEFAULT ===');
       }
       
-
+      // PRIORITY 3: Default phase content with images (always available when route is modified)
+      if (isModifyClicked) {
+        console.log('✅ ROUTE IS MODIFIED, GETTING DEFAULT CONTENT');
+        const defaultContent = getDefaultCardContent(originalCardIndex);
+        console.log('🎯 === USING DEFAULT CONTENT ===', {
+          cardIndex: originalCardIndex,
+          defaultContent,
+          selectedFlightPhase: selectedFlightPhase || 'takeoff',
+          reason: isFestivalActive ? 'festival_fallback' : 'regular_default',
+          hasBackgroundImage: !!defaultContent?.backgroundImage
+        });
+        return defaultContent;
+      }
       
-      // Default state - no images for unmodified routes
+      // PRIORITY 4: Unmodified state - just placeholder text
+      console.log('❌ === USING PLACEHOLDER CONTENT (ROUTE NOT MODIFIED) ===', {
+        isModifyClicked,
+        currentRouteKey,
+        selectedFlightPhase
+      });
       return { text: "Add experience", bgColor: getLightThemeColor() };
     })();
+    
+    console.log(`🎯 === FINAL CARD CONTENT ${originalCardIndex} ===`, {
+      text: cardContent.text,
+      hasBackgroundImage: !!cardContent.backgroundImage,
+      backgroundImage: cardContent.backgroundImage?.substring(0, 80) + '...',
+      bgColor: cardContent.bgColor
+    });
+    
     const imageDescription = promoCardContents[originalCardIndex]?.image || 'default';
     
     // Get card type mapping
@@ -939,7 +1013,7 @@ export default function Component3Cards({
     
     const cardStyle = {
       width: '416px', 
-      background: cardContent.bgColor,
+      backgroundColor: cardContent.backgroundImage ? 'transparent' : (cardContent.bgColor || 'transparent'),
       backgroundImage: cardContent.backgroundImage ? `url(${cardContent.backgroundImage})` : 'none',
       backgroundSize: 'cover',
       backgroundPosition: 'center',

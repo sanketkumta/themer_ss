@@ -2659,13 +2659,24 @@ export default function Dashboard() {
               generatePromoCardImages();
             }
             
-            // If a festival chip was selected, pin its festival name for this route
-            if (routeKey && chipData && chipData.isFestival) {
-              const selectedFestivalName = chipData.label;
-              setRouteSelectedFestival(prev => ({
-                ...prev,
-                [routeKey]: selectedFestivalName
-              }));
+            // Manage festival selection: set if festival chip, clear if regular chip
+            if (routeKey && chipData) {
+              if (chipData.isFestival) {
+                // Festival chip selected - pin the festival name
+                const selectedFestivalName = chipData.label;
+                setRouteSelectedFestival(prev => ({
+                  ...prev,
+                  [routeKey]: selectedFestivalName
+                }));
+                console.log('🎪 FESTIVAL CHIP SELECTED:', { routeKey, selectedFestivalName });
+              } else {
+                // Regular chip selected (city, airline, etc.) - clear festival selection
+                setRouteSelectedFestival(prev => ({
+                  ...prev,
+                  [routeKey]: null
+                }));
+                console.log('🏙️ REGULAR CHIP SELECTED, CLEARED FESTIVAL:', { routeKey, chipType: chipData.type || 'unknown' });
+              }
             }
 
             // Update route-specific recommended content cards based on selected chip type

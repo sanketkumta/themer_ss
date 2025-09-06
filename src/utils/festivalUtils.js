@@ -264,18 +264,20 @@ export const shouldUseFestivalContent = (segment, selectedDates, themeColor = nu
     segment,
     selectedDates,
     themeColor,
+    selectedFestivalName,
     hasSegment: !!segment,
     hasDates: !!selectedDates && selectedDates.length > 0
   });
   
-  const primaryFestival = getPrimaryFestival(segment, selectedDates, themeColor, selectedFestivalName);
+  // Only use festival content if a festival was explicitly selected via selectedFestivalName
+  // This prevents regular city chips from accidentally triggering festival content
+  const shouldUseFestival = selectedFestivalName !== null && selectedFestivalName !== undefined;
   
-  console.log('=== PRIMARY FESTIVAL RESULT ===', {
-    primaryFestival,
-    primaryFestivalName: primaryFestival?.name,
-    primaryFestivalLocation: primaryFestival?.location,
-    shouldUse: primaryFestival !== null
+  console.log('=== FESTIVAL CONTENT DECISION ===', {
+    selectedFestivalName,
+    shouldUseFestival,
+    reason: shouldUseFestival ? 'Festival explicitly selected' : 'No festival selected - use flight activity content'
   });
   
-  return primaryFestival !== null;
+  return shouldUseFestival;
 };
